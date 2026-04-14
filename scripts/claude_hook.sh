@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Claude Code PreToolUse hook. Reads JSON from stdin, stashes a colored full-
+# file diff (entire file with pending change markers) so a tmux popup can show
+# what Claude is about to write.
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$DIR/common.sh"
+
+payload="$(cat)"
+tool_name="$(jq -r '.tool_name // empty' <<<"$payload")"
+file_path="$(jq -r '.tool_input.file_path // empty' <<<"$payload")"
+
+case "$tool_name" in
+  Edit|MultiEdit|Write|NotebookEdit) ;;
+  *) exit 0 ;;
+esac
+[ -z "$file_path" ] && exit 0
+
+label="${file_path#$HOME/}"
+old_content=""
+[ -f "$file_path" ] && old_content="$(cat "$file_path")"
+
+build_new() {
+  # Apply edits from payload to $old_content and emit new content on stdout.
+  PAYLOAD="$payload" TOOL="$tool_name" OLD="$old_content" \
+  python3 - <<'PY'
+import json, os, sys
+payload = json.loads(os.environ["PAYLOAD"])
+tool = os.environ["TOOL"]
+content = os.environ["OLD"]
+ti = payload.get("tool_input", {})
+
+if tool == "Write":
+    sys.stdout.write(ti.get("content", ""))
+elif tool in ("Edit", "NotebookEdit"):
+    old = ti.get("old_string", "")
+    new = ti.get("new_string", "")
+    ra  = bool(ti.get("replace_all", False))
+    sys.stdout.write(content.replace(old, new) if ra else content.replace(old, new, 1))
+elif tool == "MultiEdit":
+    for e in ti.get("edits", []):
+        ra = bool(e.get("replace_all", False))
+        content = content.replace(e["old_string"], e["new_string"]) if ra \
+            else content.replace(e["old_string"], e["new_string"], 1)
+    sys.stdout.write(content)
+PY
+}
+
+new_content="$(build_new)"
+
+if [ ! -f "$file_path" ]; then
+  diff_out="$({
+    printf '\033[1m%s\033[0m \033[90m(new file)\033[0m\n\n' "$label"
+    printf '%s\n' "$new_content" | awk '{ printf "\033[32m+ %s\033[0m\n", $0 }'
+  })"
+else
+  diff_out="$(diff --color=always -U 99999 \
+    --label "a/$label" --label "b/$label" \
+    <(printf '%s' "$old_content") <(printf '%s' "$new_content") 2>/dev/null || true)"
+  [ -z "$diff_out" ] && diff_out="$(printf '\033[90m(no change)\033[0m\n')"
+fi
+
+printf '%s' "$diff_out" >"$LAST_DIFF"
+q() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+{
+  printf "file='%s'\n" "$(q "$file_path")"
+  printf "tool='%s'\n" "$(q "$tool_name")"
+  printf "time='%s'\n" "$(q "$(date '+%Y-%m-%d %H:%M:%S')")"
+  printf "state='%s'\n" "pending"
+} >"$LAST_META"
+
+if [ "${CLAUDE_PREVIEW_AUTO:-0}" = "1" ] && command -v tmux >/dev/null; then
+  tmux display-popup -E -w 80% -h 80% \
+    "$DIR/show_preview.sh --no-tmux-check" >/dev/null 2>&1 || true
+fi
+
+exit 0
