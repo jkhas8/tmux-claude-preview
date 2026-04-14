@@ -49,18 +49,28 @@ PY
 new_content="$(build_new)"
 
 if [ ! -f "$file_path" ]; then
+  raw_out="$(diff -U 99999 \
+    --label "a/$label" --label "b/$label" \
+    /dev/null <(printf '%s' "$new_content") 2>/dev/null || true)"
   diff_out="$({
     printf '\033[1m%s\033[0m \033[90m(new file)\033[0m\n\n' "$label"
     printf '%s\n' "$new_content" | awk '{ printf "\033[32m+ %s\033[0m\n", $0 }'
   })"
 else
+  raw_out="$(diff -U 99999 \
+    --label "a/$label" --label "b/$label" \
+    <(printf '%s' "$old_content") <(printf '%s' "$new_content") 2>/dev/null || true)"
   diff_out="$(diff --color=always -U 99999 \
     --label "a/$label" --label "b/$label" \
     <(printf '%s' "$old_content") <(printf '%s' "$new_content") 2>/dev/null || true)"
-  [ -z "$diff_out" ] && diff_out="$(printf '\033[90m(no change)\033[0m\n')"
+  if [ -z "$diff_out" ]; then
+    diff_out="$(printf '\033[90m(no change)\033[0m\n')"
+    raw_out=""
+  fi
 fi
 
 printf '%s' "$diff_out" >"$LAST_DIFF"
+printf '%s' "$raw_out" >"$LAST_RAW"
 q() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
 {
   printf "file='%s'\n" "$(q "$file_path")"
