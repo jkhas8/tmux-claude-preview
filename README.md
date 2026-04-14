@@ -1,0 +1,166 @@
+# tmux-claude-preview
+
+Preview Claude Code's pending file changes in a tmux popup **before** you
+approve them. A `PreToolUse` hook captures each proposed `Edit` / `MultiEdit`
+/ `Write` / `NotebookEdit` and stashes a full-file diff. Press
+`prefix + C-p` inside tmux to open a popup showing the entire file with the
+change highlighted — syntax-highlighted via [delta][delta] when available.
+
+## Features
+
+- **Full-file view** — shows the complete "after" file with changed lines
+  marked, not just the hunk. Easier to review than a stripped diff.
+- **Syntax highlighting** — delta renders each language (Python, shell, Go,
+  TS, tmux.conf, …) with proper colors, line numbers on both sides, and
+  green/red gutters for added/removed lines.
+- **Works for every edit tool** — `Edit`, `MultiEdit`, `Write`, `NotebookEdit`.
+  `MultiEdit` is rendered as sequential hunks.
+- **Zero config** — one `run-shell` line + one installer script. Key is
+  rebindable, popup dimensions are tmux defaults.
+- **Graceful fallback** — if delta isn't installed, the popup falls back to
+  plain colored `diff -U` output.
+
+## Requirements
+
+| Tool    | Required | Used for                                   |
+|---------|:-------: |--------------------------------------------|
+| tmux    |   ✅     | popup rendering (`display-popup -E`)       |
+| bash    |   ✅     | hook + viewer scripts                      |
+| jq      |   ✅     | parsing hook JSON payload                  |
+| python3 |   ✅     | applying literal string edits reliably     |
+| diff    |   ✅     | producing unified diff (GNU diffutils)     |
+| delta   |   ⭐     | syntax-highlighted diff (highly recommended) |
+| less    |   ⭐     | pager inside the popup                    |
+
+Install delta:
+
+```sh
+sudo apt install -y git-delta       # Debian / Ubuntu
+brew install git-delta              # macOS
+```
+
+## Installation
+
+### 1. Install the plugin
+
+With [TPM][tpm], add to `~/.tmux.conf`:
+
+```tmux
+set -g @plugin 'jkhas8/tmux-claude-preview'
+```
+
+Then `prefix + I` to fetch.
+
+Or clone manually and source it:
+
+```sh
+git clone https://github.com/jkhas8/tmux-claude-preview.git \
+  ~/.tmux/plugins/tmux-claude-preview
+```
+
+```tmux
+# ~/.tmux.conf
+run-shell ~/.tmux/plugins/tmux-claude-preview/preview.tmux
+```
+
+Reload tmux: `prefix + r` (or `tmux source-file ~/.tmux.conf`).
+
+### 2. Register the Claude Code hook (once per machine)
+
+```sh
+~/.tmux/plugins/tmux-claude-preview/scripts/install_hook.sh
+```
+
+This patches `~/.claude/settings.json` to register a `PreToolUse` hook for
+`Edit|MultiEdit|Write|NotebookEdit`. Existing hooks are preserved.
+
+To uninstall the hook, edit `~/.claude/settings.json` and remove the entry
+whose command points to `scripts/claude_hook.sh`.
+
+## Usage
+
+1. Have Claude Code propose an edit.
+2. While the approval prompt is open (or after the edit lands), press
+   `prefix + C-p` in any tmux pane.
+3. A popup opens with the full file, pending change highlighted. Scroll
+   with `j/k`, quit with `q`.
+
+## Configuration
+
+All options are tmux user options (set before the `run-shell` line) or
+environment variables.
+
+| Option                    | Default            | Description                                                    |
+|---------------------------|--------------------|----------------------------------------------------------------|
+| `@claude-preview-key`     | `C-p`              | tmux key (used with prefix) to open the popup                  |
+| `CLAUDE_PREVIEW_THEME`    | `Monokai Extended` | delta/bat syntax theme (e.g. `Dracula`, `Nord`, `OneHalfDark`) |
+| `CLAUDE_PREVIEW_AUTO`     | `0`                | Set to `1` in Claude's env to auto-open the popup on every edit |
+
+Example — bind to `prefix + d` and use Dracula:
+
+```tmux
+set -g @claude-preview-key 'd'
+run-shell ~/.tmux/plugins/tmux-claude-preview/preview.tmux
+```
+
+```sh
+export CLAUDE_PREVIEW_THEME='Dracula'
+```
+
+List available delta themes:
+
+```sh
+delta --list-syntax-themes
+```
+
+## How it works
+
+```
+Claude Code                              tmux
+   │  proposes Edit → PreToolUse hook
+   │      (JSON on stdin)
+   │                                         prefix + C-p
+   │                                             │
+   ▼                                             ▼
+claude_hook.sh                            show_preview.sh
+   │ build new content (python3)             │ read state files
+   │ diff -U 99999 → raw + colored           │ pipe raw through delta
+   │ write last.diff, last.diff.raw,         │ render in display-popup -E
+   │       last.meta                         ▼
+   ▼                                      [popup with highlighted diff]
+state dir: $XDG_STATE_HOME/claude-tmux-preview/
+```
+
+State files live under `${XDG_STATE_HOME:-$HOME/.local/state}/claude-tmux-preview/`:
+
+- `last.diff.raw` — uncolored unified diff (consumed by delta)
+- `last.diff` — ANSI-colored diff (fallback when delta is missing)
+- `last.meta` — `file=`, `tool=`, `time=`, `state=` metadata
+
+The hook uses `diff -U 99999` so the entire file is in the unified diff,
+giving delta full context for its gutter + line numbers.
+
+## Troubleshooting
+
+**Popup says "No Claude Code change recorded yet."**
+The hook hasn't fired. Run `install_hook.sh` and confirm
+`~/.claude/settings.json` contains a `PreToolUse` entry with `claude_hook.sh`.
+
+**Popup shows an unrelated file.**
+You're looking at the *last* proposed change. Trigger a fresh edit in
+Claude Code, then press `prefix + C-p` again.
+
+**Colors look plain / no syntax highlighting.**
+`delta` isn't on `PATH`. Install it (see Requirements). The fallback is
+green/red diff without language colors.
+
+**Key conflict with another plugin.**
+Change the key via `set -g @claude-preview-key 'KEY'` before the
+`run-shell` line.
+
+## License
+
+MIT
+
+[delta]: https://github.com/dandavison/delta
+[tpm]:   https://github.com/tmux-plugins/tpm
