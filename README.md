@@ -142,6 +142,61 @@ List available delta themes:
 delta --list-syntax-themes
 ```
 
+### Using Tokyo Night (or any custom theme)
+
+Tokyo Night isn't bundled with delta. To use it, install `bat`, drop the
+`.tmTheme` file(s) in bat's themes folder, rebuild bat's cache (delta reads
+themes from the same cache), then set `CLAUDE_PREVIEW_THEME`.
+
+```sh
+# 1. Install bat (Debian/Ubuntu packages the binary as `batcat`).
+sudo apt install -y bat                    # Debian / Ubuntu
+brew install bat                           # macOS
+
+# 2. Download the Tokyo Night variants from folke/tokyonight.nvim.
+THEMES_DIR="$(batcat --config-dir)/themes" # use `bat` on macOS / Arch
+mkdir -p "$THEMES_DIR"
+for v in night storm moon day; do
+  curl -fsSL -o "$THEMES_DIR/tokyonight_$v.tmTheme" \
+    "https://raw.githubusercontent.com/folke/tokyonight.nvim/main/extras/sublime/tokyonight_$v.tmTheme"
+done
+
+# 3. Rebuild bat's theme cache so delta can pick the themes up.
+batcat cache --build                       # use `bat cache --build` elsewhere
+
+# 4. Verify delta sees them.
+delta --list-syntax-themes | grep -i tokyo
+# → dark  tokyonight_day
+#   dark  tokyonight_moon
+#   dark  tokyonight_night
+#   dark  tokyonight_storm
+```
+
+Then export the theme name you want (pick one of `tokyonight_night`,
+`tokyonight_storm`, `tokyonight_moon`, `tokyonight_day`):
+
+```sh
+# ~/.zshrc or ~/.bashrc
+export CLAUDE_PREVIEW_THEME=tokyonight_night
+```
+
+`CLAUDE_PREVIEW_THEME` is read by the popup viewer at render time, so it
+must be visible to tmux. Two reliable ways:
+
+```sh
+# Option A — export from your shell rc so any tmux session inherits it.
+echo 'export CLAUDE_PREVIEW_THEME=tokyonight_night' >> ~/.zshrc
+# then restart your terminal / tmux server
+
+# Option B — set it as a tmux global env var (no restart required).
+tmux setenv -g CLAUDE_PREVIEW_THEME tokyonight_night
+```
+
+Open a new popup (`prefix + C-p`) and the diff will render with your
+chosen theme. Same steps work for any other `.tmTheme` — e.g. Nightfox,
+Catppuccin, GruvBox Material — just drop the file in `$THEMES_DIR`,
+rebuild the cache, and reference its internal name.
+
 ## How it works
 
 ```
