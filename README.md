@@ -123,6 +123,7 @@ environment variables.
 | `@claude-preview-key`     | `C-p`              | tmux key (used with prefix) to open the popup                  |
 | `CLAUDE_PREVIEW_THEME`    | `Monokai Extended` | delta/bat syntax theme (e.g. `Dracula`, `Nord`, `OneHalfDark`) |
 | `CLAUDE_PREVIEW_CONTEXT`  | `5`                | Lines of context above the first changed line when the popup opens |
+| `CLAUDE_PREVIEW_COLORBLIND` | `0`              | Set to `1` to swap red/green gutters for blue/orange (colorblind-safe) |
 | `CLAUDE_PREVIEW_AUTO`     | `0`                | Set to `1` in Claude's env to auto-open the popup on every edit |
 
 Example — bind to `prefix + d` and use Dracula:
@@ -191,6 +192,19 @@ echo 'export CLAUDE_PREVIEW_THEME=tokyonight_night' >> ~/.zshrc
 # Option B — set it as a tmux global env var (no restart required).
 tmux setenv -g CLAUDE_PREVIEW_THEME tokyonight_night
 ```
+
+### Colorblind-safe mode
+
+The default `+` / `-` gutters use green and red, which are indistinguishable
+for many people with deuteranopia or protanopia. Flip `CLAUDE_PREVIEW_COLORBLIND=1`
+to switch to an IBM-style blue / orange palette:
+
+```sh
+tmux setenv -g CLAUDE_PREVIEW_COLORBLIND 1
+```
+
+Added lines render on a dark blue background, removed lines on a dark
+orange background. Works with any syntax theme.
 
 Open a new popup (`prefix + C-p`) and the diff will render with your
 chosen theme. Same steps work for any other `.tmTheme` — e.g. Nightfox,
