@@ -22,21 +22,49 @@ change highlighted — syntax-highlighted via [delta][delta] when available.
 
 ## Requirements
 
-| Tool    | Required | Used for                                   |
-|---------|:-------: |--------------------------------------------|
-| tmux    |   ✅     | popup rendering (`display-popup -E`)       |
-| bash    |   ✅     | hook + viewer scripts                      |
-| jq      |   ✅     | parsing hook JSON payload                  |
-| python3 |   ✅     | applying literal string edits reliably     |
-| diff    |   ✅     | producing unified diff (GNU diffutils)     |
-| delta   |   ⭐     | syntax-highlighted diff (highly recommended) |
-| less    |   ⭐     | pager inside the popup                    |
+| Tool      | Required | Used for                                     |
+|-----------|:--------:|----------------------------------------------|
+| tmux      |    ✅    | popup rendering (`display-popup -E`)         |
+| bash      |    ✅    | hook + viewer scripts                        |
+| **jq**    |  **✅**  | **parsing the JSON payload from Claude Code hooks** |
+| python3   |    ✅    | applying literal string edits reliably       |
+| diff      |    ✅    | producing the unified diff (GNU diffutils)   |
+| less      |    ✅    | pager inside the popup                       |
+| git       |    ✅    | TPM uses it to clone the plugin              |
+| git-delta |    ⭐    | syntax-highlighted diff (highly recommended) |
 
-Install delta:
+> ⚠️ **`jq` is the most common missing dependency.** Without it the
+> `PreToolUse` hook silently fails and the popup stays empty. Don't confuse
+> it with `jd` (JSON diff) or `jp` (JSON path) — those are different tools
+> and won't work.
+
+### One-line install
 
 ```sh
-sudo apt install -y git-delta       # Debian / Ubuntu
-brew install git-delta              # macOS
+# Debian / Ubuntu
+sudo apt install -y tmux jq python3 diffutils less git git-delta
+
+# macOS (Homebrew)
+brew install tmux jq python3 diffutils less git git-delta
+
+# Arch
+sudo pacman -S tmux jq python diffutils less git git-delta
+
+# Fedora
+sudo dnf install tmux jq python3 diffutils less git git-delta
+```
+
+All except `git-delta` are pre-installed on most systems. `git-delta` is
+optional but strongly recommended — it's what gives the popup proper
+syntax highlighting. Without it the popup falls back to plain colored
+`diff -U` output.
+
+### Verify everything is present
+
+```sh
+for t in tmux bash jq python3 diff less git delta; do
+  printf '%-10s %s\n' "$t" "$(command -v "$t" 2>/dev/null || echo MISSING)"
+done
 ```
 
 ## Installation
@@ -94,6 +122,7 @@ environment variables.
 |---------------------------|--------------------|----------------------------------------------------------------|
 | `@claude-preview-key`     | `C-p`              | tmux key (used with prefix) to open the popup                  |
 | `CLAUDE_PREVIEW_THEME`    | `Monokai Extended` | delta/bat syntax theme (e.g. `Dracula`, `Nord`, `OneHalfDark`) |
+| `CLAUDE_PREVIEW_CONTEXT`  | `5`                | Lines of context above the first changed line when the popup opens |
 | `CLAUDE_PREVIEW_AUTO`     | `0`                | Set to `1` in Claude's env to auto-open the popup on every edit |
 
 Example — bind to `prefix + d` and use Dracula:
