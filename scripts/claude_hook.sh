@@ -71,12 +71,37 @@ fi
 
 printf '%s' "$diff_out" >"$LAST_DIFF"
 printf '%s' "$raw_out" >"$LAST_RAW"
+
+# First changed line in delta's rendered output (1-based). With delta
+# --file-style omit --hunk-header-style omit, the first diff body line maps
+# to output line 1, and each subsequent body line to one more output line.
+first_change=$(RAW="$raw_out" python3 - <<'PY'
+import os
+raw = os.environ.get("RAW", "")
+lines = raw.splitlines()
+in_body = False
+out = 0
+first = 1
+for l in lines:
+    if not in_body:
+        if l.startswith("@@"):
+            in_body = True
+        continue
+    out += 1
+    if l.startswith("+") or l.startswith("-"):
+        first = out
+        break
+print(first)
+PY
+)
+
 q() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
 {
   printf "file='%s'\n" "$(q "$file_path")"
   printf "tool='%s'\n" "$(q "$tool_name")"
   printf "time='%s'\n" "$(q "$(date '+%Y-%m-%d %H:%M:%S')")"
   printf "state='%s'\n" "pending"
+  printf "first_change='%s'\n" "${first_change:-1}"
 } >"$LAST_META"
 
 if [ "${CLAUDE_PREVIEW_AUTO:-0}" = "1" ] && command -v tmux >/dev/null; then
