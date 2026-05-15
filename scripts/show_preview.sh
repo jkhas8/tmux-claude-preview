@@ -77,13 +77,16 @@ jump_line=$(( first_change + 2 - context ))
 [ "$jump_line" -lt 1 ] && jump_line=1
 
 # If we're already inside a tmux popup/pane, just render and pager.
+# Quitting less closes stdin and SIGPIPEs delta/python; with pipefail that
+# would make this script exit non-zero, which tmux run-shell surfaces as
+# "returned 1". Swallow the upstream pipe failure.
 if [ "$no_tmux_check" = 1 ] || [ -n "${TMUX_PANE:-}" ] && [ "${CLAUDE_PREVIEW_INLINE:-0}" = 1 ]; then
-  render | less -RS "+${jump_line}g"
+  render | less -RS "+${jump_line}g" || true
   exit 0
 fi
 
 if [ -z "${TMUX:-}" ]; then
-  render | less -RS "+${jump_line}g"
+  render | less -RS "+${jump_line}g" || true
   exit 0
 fi
 
